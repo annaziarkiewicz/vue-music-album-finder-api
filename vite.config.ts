@@ -1,21 +1,22 @@
 import vue from '@vitejs/plugin-vue'
-import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
     base: '/applications/vue-music-album-finder-api',
     plugins: [vue()],
     resolve: {
+        dedupe: ['vue'],
         alias: {
-            '@': path.resolve(import.meta.dirname, './src')
+            '@': fileURLToPath(new URL('./src', import.meta.url))
         }
     },
     css: {
         preprocessorOptions: {
             scss: {
                 additionalData: `
-                    @use "@/styles/variables.scss" as *;
-                    @use "@/styles/mixins.scss" as *;
+                    @use "vue-design-system/styles/variables.scss" as *;
+                    @use "vue-design-system/styles/mixins.scss" as *;
                 `
             }
         }

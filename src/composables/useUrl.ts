@@ -1,60 +1,74 @@
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 
-export const useUrl = () => {
-    const skipNextPopstateLoad = ref(false)
-    const urlChangeId = ref(0)
+type LoadSearch = (query: string) => Promise<void>
+
+export const useUrl = (loadSearch: LoadSearch, openDetails: (id: string) => void) => {
+    let changeId = 0
+    let closingAlbum = false
+
+    const getSearchHref = (search: string) => {
+        return search ? `?${new URLSearchParams({ search })}` : window.location.pathname
+    }
 
     const invalidateUrlChange = () => {
-        urlChangeId.value += 1
+        changeId += 1
     }
 
-    const getSearchStateFromUrl = () => {
-        const searchParams = new URLSearchParams(window.location.search)
+    const loadFromUrl = async () => {
+        const currentId = ++changeId
+        const params = new URLSearchParams(window.location.search)
+        const albumId = params.get('album')
 
-        return searchParams.get('search')?.trim() ?? ''
+        await loadSearch(params.get('search')?.trim() ?? '')
+
+        if (currentId === changeId && albumId) openDetails(albumId)
     }
 
-    const getUrlParamsWithoutAlbum = () => {
-        const params = Object.fromEntries(
-            new URLSearchParams(window.location.search)
-        )
-
-        delete params.album
-
-        return params
+    const navigateToSearch = (search: string) => {
+        window.history.pushState({}, '', getSearchHref(search))
+        return loadFromUrl()
     }
 
-    const updateUrl = (
-        params: Record<string, string | null>,
-        replaceCurrentEntry = false,
-        state: Record<string, boolean> = {}
-    ) => {
+    const setAlbum = (id: string) => {
         invalidateUrlChange()
 
         const url = new URL(window.location.href)
+        url.searchParams.set('album', id)
+        window.history.pushState({ albumDetails: true }, '', url)
+    }
 
-        url.search = ''
+    const clearAlbum = () => {
+        invalidateUrlChange()
 
-        Object.entries(params).forEach(([key, value]) => {
-            if (value) {
-                url.searchParams.set(key, value)
-            }
-        })
-
-        if (replaceCurrentEntry) {
-            window.history.replaceState(state, '', url)
+        if (window.history.state?.albumDetails) {
+            closingAlbum = true
+            window.history.back()
             return
         }
 
-        window.history.pushState(state, '', url)
+        const url = new URL(window.location.href)
+        url.searchParams.delete('album')
+        window.history.replaceState({}, '', url)
     }
 
-    return {
-        skipNextPopstateLoad,
-        urlChangeId,
-        getSearchStateFromUrl,
-        getUrlParamsWithoutAlbum,
-        invalidateUrlChange,
-        updateUrl
+    const handlePopstate = () => {
+        if (closingAlbum) {
+            closingAlbum = false
+            return
+        }
+
+        void loadFromUrl()
     }
+
+    onMounted(() => {
+        window.addEventListener('popstate', handlePopstate)
+        void loadFromUrl()
+    })
+
+    onBeforeUnmount(() => {
+        invalidateUrlChange()
+        window.removeEventListener('popstate', handlePopstate)
+    })
+
+    return { clearAlbum, getSearchHref, invalidateUrlChange, navigateToSearch, setAlbum }
 }

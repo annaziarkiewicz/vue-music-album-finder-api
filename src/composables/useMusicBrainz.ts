@@ -24,16 +24,14 @@ export const useMusicBrainz = () => {
         const response = await fetch(url, {
             signal
         })
-        const body = await response.json()
+        if (response.ok) return response.json()
 
-        if (!response.ok) {
-            throw {
-                ...(body && typeof body === 'object' ? body : {}),
-                status: response.status
-            }
+        const body = await response.json().catch(() => null)
+
+        throw {
+            ...(body && typeof body === 'object' ? body : {}),
+            status: response.status
         }
-
-        return body
     }
 
     const fetchMusicBrainzJson = async <T>(

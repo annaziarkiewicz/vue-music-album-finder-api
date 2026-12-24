@@ -1,9 +1,6 @@
 <template>
-    <section
-        class="az-app"
-        :class="{ 'az-app--inside-iframe': isIframe }"
-    >
-        <BlockSearchBar
+    <Application finder layout="landscape" themes="dark" type="app" variant="dark">
+        <SearchBar
             button-label="Search"
             :disabled="loading || (!query.trim() && !searched)"
             :model-value="query"
@@ -12,20 +9,17 @@
             @update:model-value="updateQuery"
         />
 
-        <BlockWelcomeScreen
-            v-if="!searched"
-        />
+        <ScreenShowcase v-if="!searched" :items="showcaseItems" variant="3x2" @select="openShowcaseItem" />
 
-        <BlockSearchResults
+        <SearchResults
             v-else
             :error="error"
             :items="albums"
             :loading="loading"
             @select="openAlbum"
-            @vinyl-loaded="updateVinylColors"
         />
 
-        <BlockResultDetails
+        <AlbumResult
             v-if="activeAlbum"
             :key="activeAlbum.id"
             :album="activeAlbum"
@@ -36,32 +30,31 @@
             @retry="loadAlbumDetails(activeAlbum)"
             @update:model-value="updateDetailsVisibility"
         />
-    </section>
+    </Application>
 
-    <BlockSplinter :is-iframe="isIframe" />
+    <Copyright />
 </template>
 
 <script lang="ts" setup>
-import {
-    onBeforeUnmount,
-    onMounted
-} from 'vue'
+import { onBeforeUnmount } from 'vue'
+import { Application, Copyright, ScreenShowcase, SearchBar } from 'vue-design-system'
 
 import { useDetails } from '@/composables/useDetails'
-import { useIframeCommunication } from '@/composables/useIframeCommunication'
 import { useSearch } from '@/composables/useSearch'
 import { useUrl } from '@/composables/useUrl'
-import { useVinylColors } from '@/composables/useVinylColors'
 
-import BlockResultDetails from '@/components/BlockResultDetails.vue'
-import BlockSearchBar from '@/components/BlockSearchBar.vue'
-import BlockSearchResults from '@/components/BlockSearchResults.vue'
-import BlockSplinter from '@/components/BlockSplinter.vue'
-import BlockWelcomeScreen from '@/components/BlockWelcomeScreen.vue'
+import AlbumResult from '@/components/AlbumResult.vue'
+import SearchResults from '@/components/SearchResults.vue'
 
+import carrie from '@/assets/carrie-underwood.png'
+import dido from '@/assets/dido.png'
+import emeli from '@/assets/emeli-sande.png'
+import halsey from '@/assets/halsey.png'
+import hayley from '@/assets/hayley-williams.png'
+import taylor from '@/assets/taylor-swift.png'
+
+import type { ShowcaseItem, ShowcaseItems } from 'vue-design-system'
 import type { Album } from '@/types/musicAlbumFinder'
-
-const { isIframe } = useIframeCommunication()
 
 const {
     albums,
@@ -85,47 +78,37 @@ const {
     showAlbumDetails
 } = useDetails()
 
-const { getVinylColors } = useVinylColors()
+const { clearAlbum, getSearchHref, invalidateUrlChange, navigateToSearch, setAlbum } = useUrl(
+    async searchQuery => {
+        resetDetails()
+        query.value = searchQuery
 
-const {
-    skipNextPopstateLoad,
-    urlChangeId,
-    getSearchStateFromUrl,
-    getUrlParamsWithoutAlbum,
-    invalidateUrlChange,
-    updateUrl
-} = useUrl()
+        if (searchQuery) await loadAlbums(searchQuery)
+        else resetSearch()
+    },
+    albumId => {
+        const album = albums.value.find(item => item.id === albumId)
 
-const resetApplication = () => {
-    resetSearch()
-    resetDetails()
-}
-
-const loadSearchResults = (searchQuery: string) => {
-    resetDetails()
-
-    return loadAlbums(searchQuery)
-}
-
-const searchAlbums = async () => {
-    const searchQuery = query.value.trim()
-
-    if (!searchQuery) {
-        query.value = ''
-
-        updateUrl({})
-        resetApplication()
-        return
+        if (album) void showAlbumDetails(album)
     }
+)
 
-    query.value = searchQuery
+const createShowcaseItem = (name: string, image: string) => ({
+    href: getSearchHref(name),
+    image,
+    name
+})
 
-    updateUrl({
-        search: searchQuery
-    })
+const showcaseItems: ShowcaseItems<'3x2'> = [
+    createShowcaseItem('Taylor Swift', taylor),
+    createShowcaseItem('Emeli Sandé', emeli),
+    createShowcaseItem('Halsey', halsey),
+    createShowcaseItem('Carrie Underwood', carrie),
+    createShowcaseItem('Hayley Williams', hayley),
+    createShowcaseItem('Dido', dido)
+]
 
-    await loadSearchResults(searchQuery)
-}
+const searchAlbums = () => navigateToSearch(query.value.trim())
 
 const updateQuery = (value: string) => {
     invalidateUrlChange()
@@ -133,20 +116,9 @@ const updateQuery = (value: string) => {
     query.value = value
 }
 
-const openAlbum = async (album: Album) => {
-    const params = getUrlParamsWithoutAlbum()
-
-    params.album = album.id
-
-    updateUrl(
-        params,
-        false,
-        {
-            albumDetails: true
-        }
-    )
-
-    await showAlbumDetails(album)
+const openAlbum = (album: Album) => {
+    setAlbum(album.id)
+    return showAlbumDetails(album)
 }
 
 const updateDetailsVisibility = (value: boolean) => {
@@ -155,99 +127,17 @@ const updateDetailsVisibility = (value: boolean) => {
         return
     }
 
-    if (window.history.state?.albumDetails) {
-        skipNextPopstateLoad.value = true
-        resetDetails()
-        window.history.back()
-        return
-    }
-
-    updateUrl(getUrlParamsWithoutAlbum(), true)
+    clearAlbum()
     resetDetails()
 }
 
-const updateVinylColors = (
-    album: Album,
-    image: HTMLImageElement
-) => {
-    album.vinylColors = getVinylColors(image)
+const openShowcaseItem = (item: ShowcaseItem, event: MouseEvent) => {
+    event.preventDefault()
+    void navigateToSearch(item.name)
 }
-
-const handleUrlChange = async () => {
-    const currentUrlChangeId = ++urlChangeId.value
-    const searchParams = new URLSearchParams(window.location.search)
-    const albumId = searchParams.get('album')
-    const searchQuery = getSearchStateFromUrl()
-
-    query.value = searchQuery
-
-    if (searchQuery) {
-        await loadSearchResults(searchQuery)
-    } else {
-        resetApplication()
-    }
-
-    if (currentUrlChangeId !== urlChangeId.value) {
-        return
-    }
-
-    if (!albumId) {
-        resetDetails()
-        return
-    }
-
-    const album = albums.value.find((item) => {
-        return item.id === albumId
-    })
-
-    if (!album) {
-        resetDetails()
-        return
-    }
-
-    await showAlbumDetails(album)
-}
-
-const handlePopstate = () => {
-    if (skipNextPopstateLoad.value) {
-        skipNextPopstateLoad.value = false
-        return
-    }
-
-    handleUrlChange()
-}
-
-onMounted(() => {
-    window.addEventListener('popstate', handlePopstate)
-    handleUrlChange()
-})
 
 onBeforeUnmount(() => {
-    window.removeEventListener('popstate', handlePopstate)
     cancelSearch()
     resetDetails()
 })
 </script>
-
-<style lang="scss" scoped>
-.az-app {
-    position: relative;
-    width: 100%;
-    max-width: 960px;
-    min-height: 680px;
-    padding: 136px 36px 24px;
-    display: flex;
-    flex-direction: column;
-    justify-content: stretch;
-    gap: 36px;
-    background: $color-milk-500;
-
-    @media (max-width: 767px) {
-        padding-inline: 24px;
-    }
-
-    &:not(.az-app--inside-iframe) {
-        margin-block-start: 24px;
-    }
-}
-</style>

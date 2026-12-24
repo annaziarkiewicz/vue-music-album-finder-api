@@ -24,7 +24,7 @@ defineProps<{
     align-items: flex-start;
     font-size: 20px;
     line-height: 1.5em;
-    color: $color-milk-100;
+    @include themes(color, $art: $color-milk-100, $dark: $color-sand-100);
 
     &__number {
         width: 32px;

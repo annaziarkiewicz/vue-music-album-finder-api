@@ -8,38 +8,27 @@
             '--vinyl-c2': vinylColors?.[1] || '#222222'
         }"
     >
-        <div v-if="loading" class="az-cover__image az-cover__image--loading">
-            <BlockLoaderRing
-                aria-hidden="true"
-                :size="loaderSize"
-            />
-        </div>
-
-        <img
-            v-if="cover && !coverMissing"
-            v-show="!loading"
+        <ResultImageLoader
             class="az-cover__image"
-            alt=""
+            :crossorigin="variant === 'vinyl' ? 'anonymous' : undefined"
+            :loader-size="variant === 'vinyl' ? 24 : 36"
             :src="cover"
-            crossorigin="anonymous"
-            @error="onImageError"
-            @load="onImageLoad"
+            @loaded="onImageLoad"
         >
-
-        <div
-            v-if="coverMissing"
-            class="az-cover__image az-cover__image--empty"
-            :class="`az-cover__image--${coverColor}`"
-        >
-            No cover
-        </div>
+            <template #fallback>
+                <div class="az-cover__image az-cover__image--empty" :class="`az-cover__image--${coverColor}`">
+                    No cover
+                </div>
+            </template>
+        </ResultImageLoader>
     </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { ResultImageLoader } from 'vue-design-system'
 
-import BlockLoaderRing from '@/components/BlockLoaderRing.vue'
+import { useVinylColors } from '@/composables/useVinylColors'
 
 import type { CoverColor, CoverVariant } from '@/types/musicAlbumFinder'
 
@@ -48,29 +37,22 @@ const props = withDefaults(defineProps<{
     coverColor: CoverColor
     size?: number
     variant?: CoverVariant
-    vinylColors?: [string, string]
 }>(), {
     size: 180,
     variant: 'cover'
 })
 
-const emit = defineEmits<{
-    (event: 'loaded', image: HTMLImageElement): void
-}>()
+const { getVinylColors } = useVinylColors()
 
-const coverMissing = ref(!props.cover)
-const loading = ref(Boolean(props.cover))
-const loaderSize = computed(() => props.variant === 'vinyl' ? 24 : 36)
+const vinylColors = ref<[string, string]>()
 
-const onImageError = () => {
-    coverMissing.value = true
-    loading.value = false
+const onImageLoad = (image: HTMLImageElement) => {
+    if (props.variant === 'vinyl') vinylColors.value = getVinylColors(image)
 }
 
-const onImageLoad = (event: Event) => {
-    loading.value = false
-    emit('loaded', event.target as HTMLImageElement)
-}
+watch(() => props.cover, () => {
+    vinylColors.value = undefined
+})
 </script>
 
 <style lang="scss" scoped>
@@ -79,6 +61,18 @@ const onImageLoad = (event: Event) => {
     z-index: 0;
     width: var(--cover-size);
     height: var(--cover-size);
+
+    &--cover {
+        @media (max-width: 767px) {
+            margin-inline: auto;
+        }
+
+        @media (max-width: 480px) {
+            width: min(var(--cover-size), 100%);
+            height: auto;
+            aspect-ratio: 1;
+        }
+    }
 
     &--vinyl {
         width: min(var(--cover-size), calc(100% - 55px));
@@ -116,11 +110,11 @@ const onImageLoad = (event: Event) => {
         }
 
         .az-cover__image {
-            box-shadow: 0 24px 24px -24px $color-grey-200, 28px 0 24px -28px #101010;
-
-            &--loading {
-                background: $color-milk-300;
-            }
+            @include themes(
+                box-shadow,
+                $art: (0 24px 24px -24px $color-grey-200, 28px 0 24px -28px #101010),
+                $dark: (0 24px 24px -24px #3B3B36, 28px 0 24px -28px #101010)
+            );
         }
     }
 
@@ -133,7 +127,6 @@ const onImageLoad = (event: Event) => {
         height: 100%;
         object-fit: cover;
 
-        &--loading,
         &--empty {
             display: flex;
             justify-content: center;
@@ -141,33 +134,33 @@ const onImageLoad = (event: Event) => {
         }
 
         :not(&--empty) {
-            box-shadow: 0 24px 24px -24px $color-grey-200;
+            @include themes(box-shadow, $art: 0 24px 24px -24px $color-grey-200, $dark: 0 24px 24px -24px #3B3B36);
         }
 
-        &--loading {
-            background: $color-milk-300;
+        &[aria-busy="true"] {
+            @include themes(background, $art: $color-milk-300, $dark: $color-grey-300);
         }
 
         &--empty {
-            box-shadow: 0 24px 24px -24px $color-grey-200;
+            @include themes(box-shadow, $art: 0 24px 24px -24px $color-grey-200, $dark: 0 24px 24px -24px #3B3B36);
             font-size: 12px;
             line-height: 1em;
             text-transform: uppercase;
         }
 
         &--mint {
-            background: $color-mint-200;
+            @include themes(background, $art: $color-mint-200, $dark: $extra-mint-300);
             color: $color-mint-400;
         }
 
-        &--navy {
-            background: $color-navy-100;
-            color: $color-navy-300;
+        &--rose {
+            @include themes(background, $art: $color-rose-100, $dark: $extra-rose-300);
+            color: $color-rose-300;
         }
 
-        &--rose {
-            background: $color-rose-100;
-            color: $color-rose-300;
+        &--navy {
+            @include themes(background, $art: $color-navy-100, $dark: $extra-navy-300);
+            @include themes(color, $art: $color-navy-300, $dark: #6699CC);
         }
     }
 }

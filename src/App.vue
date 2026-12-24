@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts" setup>
+import { Cardboard as Layout } from 'vue-design-system'
+
 import AppMusicAlbumFinder from '@/components/AppMusicAlbumFinder.vue'
-import Layout from '@/layouts/Cardboard.vue'
 </script>

@@ -9,7 +9,7 @@
 ## System requirements
 
 - Node.js `24+`
-- npm `11+`
+- npm `10+`
 
 ## Required open ports
 

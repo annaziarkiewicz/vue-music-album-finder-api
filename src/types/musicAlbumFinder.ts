@@ -45,28 +45,16 @@ export interface MusicBrainzReleasesApi {
     releases?: MusicBrainzReleaseApi[]
 }
 
-export interface WikipediaPageApi {
-    thumbnail?: {
-        source: string
-    }
-}
-
-export interface WikipediaSearchApi {
-    query?: {
-        pages?: Record<string, WikipediaPageApi>
-    }
-}
-
 export interface Album {
     artist: string
     artistAvatar: string | null
     artistType: ArtistType
     coverColor: CoverColor
+    description: string
     id: string
     image: string | null
     title: string
     type: string
-    vinylColors?: [string, string]
     year: number | null
 }
 
@@ -77,10 +65,3 @@ export interface Track {
 }
 
 export type CoverVariant = 'cover' | 'vinyl'
-
-export type WikipediaAvatarMode = 'exact' | 'search'
-
-export interface WelcomeItem {
-    image: string
-    name: string
-}

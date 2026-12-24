@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { useWikipedia } from 'vue-design-system'
 
 import { useMusicBrainz } from '@/composables/useMusicBrainz'
 
@@ -8,13 +9,10 @@ import type {
     CoverColor,
     MusicBrainzArtistApi,
     MusicBrainzArtistSearchApi,
-    MusicBrainzReleaseGroupsApi,
-    WikipediaAvatarMode,
-    WikipediaSearchApi
+    MusicBrainzReleaseGroupsApi
 } from '@/types/musicAlbumFinder'
 
 const coverColors: CoverColor[] = ['mint', 'navy', 'rose']
-const wikipediaLanguages = ['pl', 'en']
 
 const albumTypePriority: Record<string, number> = {
     Album: 0,
@@ -32,12 +30,13 @@ export const useSearch = () => {
     let searchRequestController: AbortController | null = null
 
     const {
-        fetchJson,
         fetchMusicBrainzJson,
         getErrorMessage,
         getYear,
         isAbortError
     } = useMusicBrainz()
+
+    const { getAvatar } = useWikipedia()
 
     const normalizeArtistName = (name: string) => {
         return name
@@ -78,55 +77,6 @@ export const useSearch = () => {
 
             return (artistB.score ?? 0) - (artistA.score ?? 0)
         })[0] ?? null
-    }
-
-    const getWikipediaAvatar = async (
-        language: string,
-        artistName: string,
-        mode: WikipediaAvatarMode,
-        signal: AbortSignal
-    ) => {
-        const searchParams = mode === 'exact'
-            ? `titles=${encodeURIComponent(artistName)}&redirects=1`
-            : `generator=search&gsrsearch=${encodeURIComponent(`"${artistName}"`)}&gsrwhat=title&gsrlimit=1`
-
-        const wikipediaData = await fetchJson<WikipediaSearchApi>(
-            `https://${language}.wikipedia.org/w/api.php?action=query&${searchParams}&prop=pageimages&piprop=thumbnail&pithumbsize=96&format=json&origin=*`,
-            signal
-        )
-        const pages = Object.values(wikipediaData.query?.pages ?? {})
-
-        return pages[0]?.thumbnail?.source ?? null
-    }
-
-    const getArtistAvatar = async (
-        artistName: string,
-        signal: AbortSignal
-    ) => {
-        const modes: WikipediaAvatarMode[] = ['exact', 'search']
-
-        for (const mode of modes) {
-            for (const language of wikipediaLanguages) {
-                try {
-                    const avatar = await getWikipediaAvatar(
-                        language,
-                        artistName,
-                        mode,
-                        signal
-                    )
-
-                    if (avatar) {
-                        return avatar
-                    }
-                } catch (caughtError) {
-                    if (isAbortError(caughtError)) {
-                        throw caughtError
-                    }
-                }
-            }
-        }
-
-        return null
     }
 
     const getArtistType = (type?: string): ArtistType => {
@@ -179,10 +129,7 @@ export const useSearch = () => {
                 return
             }
 
-            const artistAvatar = await getArtistAvatar(
-                artist.name,
-                requestController.signal
-            )
+            const avatarRequest = getAvatar(artist.name, requestController.signal).catch(() => null)
             const releasesData = await fetchMusicBrainzJson<MusicBrainzReleaseGroupsApi>(
                 `/release-group?artist=${artist.id}&fmt=json&limit=100`,
                 requestController.signal
@@ -193,22 +140,36 @@ export const useSearch = () => {
             }
 
             albums.value = releasesData['release-groups']
-                .map((releaseGroup) => ({
-                    artist: artist.name,
-                    artistAvatar,
-                    artistType: getArtistType(artist.type),
-                    coverColor: getCoverColor(),
-                    id: releaseGroup.id,
-                    image: `https://coverartarchive.org/release-group/${releaseGroup.id}/front-250`,
-                    title: releaseGroup.title,
-                    type: releaseGroup['primary-type'] || 'Other',
-                    year: getYear(releaseGroup['first-release-date'])
-                }))
+                .map((releaseGroup) => {
+                    const type = releaseGroup['primary-type'] || 'Other'
+                    const year = getYear(releaseGroup['first-release-date'])
+
+                    return {
+                        artist: artist.name,
+                        artistAvatar: null,
+                        artistType: getArtistType(artist.type),
+                        coverColor: getCoverColor(),
+                        description: year ? `${type} • ${year}` : type,
+                        id: releaseGroup.id,
+                        image: `https://coverartarchive.org/release-group/${releaseGroup.id}/front-250`,
+                        title: releaseGroup.title,
+                        type,
+                        year
+                    }
+                })
                 .sort(sortAlbums)
 
             if (!albums.value.length) {
                 error.value = 'No albums found.'
+                return
             }
+
+            const results = albums.value
+            void avatarRequest.then(avatar => {
+                if (!avatar || albums.value !== results) return
+
+                for (const album of results) album.artistAvatar = avatar
+            })
         } catch (caughtError) {
             if (
                 isAbortError(caughtError)
